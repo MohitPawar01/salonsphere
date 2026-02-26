@@ -1,0 +1,551 @@
+{% extends 'base.html' %}
+{% block title %}AI Hairstyle Detector — SalonSphere{% endblock %}
+
+{% block extra_css %}
+<style>
+  :root { --primary:#1a1a2e; --accent:#c9a96e; --accent-light:#f0e6d3; }
+
+  /* ── HERO ── */
+  .ai-hero {
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%);
+    padding: 3.5rem 0 2.5rem;
+    position: relative; overflow: hidden;
+  }
+  .ai-hero::before {
+    content: '🤖'; position: absolute; right: 4%; bottom: -10px;
+    font-size: 14rem; opacity: .04; line-height: 1;
+  }
+
+  /* ── UPLOAD CARD ── */
+  .upload-card {
+    background: #fff; border-radius: 24px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.1);
+    overflow: hidden; max-width: 780px; margin: 0 auto;
+  }
+  .upload-header {
+    background: linear-gradient(135deg, #1a1a2e, #0f3460);
+    padding: 1.8rem 2rem;
+  }
+  .upload-body { padding: 2rem; }
+
+  /* ── DROP ZONE ── */
+  .drop-zone {
+    border: 2px dashed var(--accent);
+    border-radius: 18px;
+    padding: 2.5rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all .25s;
+    background: #fffbf5;
+    position: relative;
+  }
+  .drop-zone:hover, .drop-zone.dragover {
+    border-color: #d4b47a;
+    background: var(--accent-light);
+    transform: translateY(-2px);
+  }
+  .drop-zone input[type=file] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer;
+  }
+  .drop-icon { font-size: 3.5rem; line-height: 1; margin-bottom: .7rem; }
+  .preview-wrap { display: none; }
+  .preview-wrap img {
+    max-height: 220px; border-radius: 14px;
+    object-fit: cover; border: 3px solid var(--accent);
+    box-shadow: 0 8px 24px rgba(201,169,110,.25);
+  }
+
+  /* ── ANALYSE BTN ── */
+  .btn-analyse {
+    background: linear-gradient(135deg, var(--accent), #d4b47a);
+    color: var(--primary); font-weight: 700; border: none;
+    border-radius: 50px; padding: .85rem 2.5rem;
+    font-size: 1.05rem; transition: all .3s;
+    box-shadow: 0 6px 20px rgba(201,169,110,.35);
+  }
+  .btn-analyse:hover:not(:disabled) {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 30px rgba(201,169,110,.45);
+    color: var(--primary);
+  }
+  .btn-analyse:disabled { opacity: .65; cursor: not-allowed; }
+
+  /* ── LOADING ── */
+  .loading-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(26,26,46,.88);
+    z-index: 9999; align-items: center; justify-content: center;
+    flex-direction: column; gap: 1.5rem;
+  }
+  .loading-overlay.active { display: flex; }
+  .ai-spinner {
+    width: 80px; height: 80px; border-radius: 50%;
+    border: 4px solid rgba(201,169,110,.2);
+    border-top-color: var(--accent);
+    animation: spin .9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-dots span {
+    display: inline-block; width: 10px; height: 10px;
+    border-radius: 50%; background: var(--accent); margin: 0 4px;
+    animation: bounce 1.2s ease-in-out infinite;
+  }
+  .loading-dots span:nth-child(2) { animation-delay: .2s; }
+  .loading-dots span:nth-child(3) { animation-delay: .4s; }
+  @keyframes bounce { 0%,80%,100%{transform:scale(0);} 40%{transform:scale(1);} }
+
+  /* ── RESULT CARD ── */
+  .result-section { margin-top: 2.5rem; }
+  .face-badge {
+    display: inline-flex; align-items: center; gap: .6rem;
+    padding: .5rem 1.4rem; border-radius: 50px;
+    font-size: 1rem; font-weight: 700; letter-spacing: .5px;
+  }
+  .confidence-pip {
+    display: inline-block; padding: .25rem .8rem;
+    border-radius: 20px; font-size: .75rem; font-weight: 700;
+  }
+  .conf-high   { background: #d1fae5; color: #065f46; }
+  .conf-medium { background: #fef3c7; color: #92400e; }
+  .conf-low    { background: #fee2e2; color: #991b1b; }
+
+  .feature-chip {
+    display: inline-block; background: #f0f4ff;
+    border: 1px solid #c7d2fe; border-radius: 20px;
+    padding: .3rem .9rem; font-size: .82rem; color: #3730a3;
+    margin: .25rem;
+  }
+  .reasoning-box {
+    background: linear-gradient(135deg, #1a1a2e, #16213e);
+    border-radius: 16px; padding: 1.4rem 1.6rem;
+    border-left: 4px solid var(--accent);
+  }
+
+  /* ── STYLE CARDS ── */
+  .style-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1.25rem; }
+  .style-card { background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,.07); transition: all .3s; }
+  .style-card:hover { transform: translateY(-5px); box-shadow: 0 14px 40px rgba(0,0,0,.12); }
+  .style-img-wrap { height: 200px; overflow: hidden; position: relative; }
+  .style-img-wrap img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s; }
+  .style-card:hover .style-img-wrap img { transform: scale(1.07); }
+  .style-overlay { position: absolute; bottom: 0; left: 0; right: 0; background: linear-gradient(transparent, rgba(0,0,0,.7)); padding: .8rem; }
+  .style-body { padding: 1rem; }
+  .tag-chip {
+    display: inline-block; background: rgba(201,169,110,.12);
+    color: var(--accent); border: 1px solid rgba(201,169,110,.3);
+    border-radius: 12px; padding: .1rem .5rem; font-size: .7rem; font-weight: 600; margin: .1rem;
+  }
+  .barber-tip-box {
+    background: rgba(201,169,110,.08);
+    border-left: 3px solid var(--accent);
+    border-radius: 0 8px 8px 0;
+    padding: .5rem .7rem; font-size: .8rem; margin-top: .6rem;
+    color: #555;
+  }
+
+  /* ── HOW IT WORKS ── */
+  .step-card { text-align: center; padding: 1.5rem 1rem; }
+  .step-num {
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--primary); color: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.3rem; font-weight: 700; margin: 0 auto 1rem;
+    font-family: 'Georgia', serif;
+  }
+
+  /* ── TIPS CARD ── */
+  .tip-item { display: flex; align-items: flex-start; gap: .7rem; padding: .6rem 0; border-bottom: 1px solid #f0f0f0; }
+  .tip-item:last-child { border-bottom: none; }
+
+  /* ── API KEY NOTICE ── */
+  .api-notice {
+    background: linear-gradient(135deg, #1a1a2e, #0f3460);
+    border: 1px solid var(--accent);
+    border-radius: 16px; padding: 1.4rem 1.6rem;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- LOADING OVERLAY -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="ai-spinner"></div>
+  <div class="text-center">
+    <div class="text-white fw-bold mb-2" style="font-size:1.1rem;">Analyzing your face shape...</div>
+    <div class="loading-dots"><span></span><span></span><span></span></div>
+    <div class="text-white-50 small mt-2">Claude AI is scanning your features</div>
+  </div>
+</div>
+
+<!-- HERO -->
+<div class="ai-hero">
+  <div class="container">
+    <div class="row align-items-center">
+      <div class="col-lg-8">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <span style="background:rgba(201,169,110,.15);border:1px solid rgba(201,169,110,.4);border-radius:25px;padding:.35rem 1rem;font-size:.82rem;color:var(--accent);font-weight:600;">
+            🤖 Powered by Claude AI
+          </span>
+          <span style="background:rgba(25,135,84,.15);border:1px solid rgba(25,135,84,.4);border-radius:25px;padding:.35rem 1rem;font-size:.82rem;color:#4ade80;font-weight:600;">
+            ✨ NEW Feature
+          </span>
+        </div>
+        <h1 style="font-family:'Playfair Display',serif;font-size:2.8rem;color:#fff;line-height:1.2;">
+          AI Hairstyle<br><span style="color:var(--accent);">Detector</span>
+        </h1>
+        <p style="color:rgba(255,255,255,.75);font-size:1.05rem;max-width:520px;margin-top:.8rem;">
+          Upload your photo and let Claude AI instantly detect your face shape and recommend the perfect hairstyles — personalised just for you.
+        </p>
+        <div class="d-flex flex-wrap gap-3 mt-3">
+          <div class="d-flex align-items-center gap-2" style="color:rgba(255,255,255,.6);font-size:.88rem;"><span>🔒</span> Photo not stored</div>
+          <div class="d-flex align-items-center gap-2" style="color:rgba(255,255,255,.6);font-size:.88rem;"><span>⚡</span> Results in ~3 seconds</div>
+          <div class="d-flex align-items-center gap-2" style="color:rgba(255,255,255,.6);font-size:.88rem;"><span>🎯</span> 5 face shapes detected</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="container py-5">
+
+  <!-- API KEY NOTICE -->
+  <div class="api-notice mb-4">
+    <div class="d-flex align-items-start gap-3">
+      <span style="font-size:1.6rem;">🔑</span>
+      <div>
+        <div class="fw-bold mb-1" style="color:var(--accent);">Setup Required — Anthropic API Key</div>
+        <p class="text-white-50 small mb-2">
+          This feature uses Claude AI. To enable it, set your API key before starting the server:
+        </p>
+        <div style="background:rgba(0,0,0,.3);border-radius:10px;padding:.7rem 1rem;">
+          <code style="color:#4ade80;font-size:.88rem;">
+            <!-- Windows CMD --><br>
+            set ANTHROPIC_API_KEY=sk-ant-your-key-here<br><br>
+            <!-- Windows PowerShell --><br>
+            $env:ANTHROPIC_API_KEY="sk-ant-your-key-here"<br><br>
+            <!-- Mac / Linux --><br>
+            export ANTHROPIC_API_KEY=sk-ant-your-key-here
+          </code>
+        </div>
+        <div class="small mt-2" style="color:rgba(255,255,255,.5);">
+          Get your key at <strong style="color:var(--accent);">console.anthropic.com</strong> → API Keys → Create Key
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-lg-8">
+
+      <!-- UPLOAD CARD -->
+      <div class="upload-card">
+        <div class="upload-header">
+          <h5 class="mb-0 fw-bold" style="color:var(--accent);font-family:'Playfair Display',serif;">
+            🤖 Upload Your Photo
+          </h5>
+          <p class="small mb-0 mt-1" style="color:rgba(255,255,255,.6);">
+            Front-facing photo with good lighting works best
+          </p>
+        </div>
+        <div class="upload-body">
+          {% if error %}
+          <div class="alert alert-danger border-0 rounded-3 d-flex align-items-center gap-2 mb-4">
+            <span style="font-size:1.3rem;">❌</span>
+            <div>{{ error }}</div>
+          </div>
+          {% endif %}
+
+          <form method="POST" enctype="multipart/form-data" id="aiForm">
+            {% csrf_token %}
+
+            <!-- DROP ZONE -->
+            <div class="drop-zone mb-4" id="dropZone">
+              <input type="file" name="photo" id="photoInput" accept="image/jpeg,image/png,image/webp">
+              <div id="dropPrompt">
+                <div class="drop-icon">📸</div>
+                <div class="fw-semibold mb-1" style="font-size:1.05rem;">Drop your photo here or click to browse</div>
+                <div class="text-muted small">JPEG, PNG, WebP · Max 5MB · Front-facing photo recommended</div>
+              </div>
+              <div class="preview-wrap" id="previewWrap">
+                <img id="previewImg" src="" alt="Your photo">
+                <div class="mt-2 small text-success fw-semibold" id="fileNameLabel"></div>
+                <div class="mt-1">
+                  <span class="badge bg-success rounded-pill">✓ Photo ready for analysis</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- TIPS -->
+            <div class="alert alert-light border small py-2 mb-4 d-flex gap-2" style="border-radius:12px;">
+              <span>💡</span>
+              <div>
+                <strong>Best results:</strong> Face the camera directly, ensure good lighting, avoid strong shadows across the face.
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-analyse w-100" id="submitBtn" disabled>
+              <span id="btnText"><i class="bi bi-cpu me-2"></i>Analyse My Face Shape</span>
+              <span id="btnLoading" style="display:none;">
+                <span class="spinner-border spinner-border-sm me-2"></span>Analysing...
+              </span>
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- ══ RESULT ══ -->
+      {% if result %}
+      <div class="result-section">
+
+        <!-- FACE SHAPE DETECTED -->
+        <div class="card p-4 mb-4" style="border-radius:20px;border:2px solid {{ result.face_color|default:'#c9a96e' }}20;">
+          <div class="d-flex align-items-center gap-3 mb-3 flex-wrap">
+            <div style="font-size:3rem;">{{ result.face_icon }}</div>
+            <div>
+              <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="face-badge" style="background:{{ result.face_color }}20;color:{{ result.face_color }};border:2px solid {{ result.face_color }}40;">
+                  {{ result.face_icon }} {{ result.face_label }} Face Shape
+                </span>
+                <span class="confidence-pip conf-{{ result.confidence }}">
+                  {{ result.confidence|capfirst }} Confidence
+                </span>
+              </div>
+              <p class="text-muted mb-0 small">{{ result.description }}</p>
+            </div>
+          </div>
+
+          <!-- REASONING BOX -->
+          <div class="reasoning-box mb-3">
+            <div class="d-flex gap-2">
+              <span style="font-size:1.3rem;">🔍</span>
+              <div>
+                <div class="fw-bold mb-1" style="color:var(--accent);font-size:.88rem;">Claude's Analysis</div>
+                <p class="mb-0" style="color:rgba(255,255,255,.85);font-size:.92rem;line-height:1.6;">{{ result.reasoning }}</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- FEATURES NOTICED -->
+          {% if result.features_noticed %}
+          <div class="mb-3">
+            <div class="small fw-semibold text-muted mb-2">Features noticed:</div>
+            {% for f in result.features_noticed %}
+            <span class="feature-chip">✓ {{ f }}</span>
+            {% endfor %}
+          </div>
+          {% endif %}
+
+          <!-- STYLING NOTE -->
+          {% if result.styling_note %}
+          <div class="d-flex gap-2 p-3 rounded-3" style="background:#fffbf5;border:1px solid rgba(201,169,110,.3);">
+            <span style="font-size:1.3rem;">✨</span>
+            <p class="mb-0 small" style="color:#666;">{{ result.styling_note }}</p>
+          </div>
+          {% endif %}
+
+          <!-- PRO TIP -->
+          <div class="mt-3 p-3 rounded-3" style="background:linear-gradient(135deg,#1a1a2e,#16213e);">
+            <div class="d-flex gap-2">
+              <span style="font-size:1.2rem;">💈</span>
+              <div>
+                <div class="fw-bold" style="color:var(--accent);font-size:.85rem;">Barber's Pro Tip</div>
+                <p class="mb-0 small" style="color:rgba(255,255,255,.8);">{{ result.tip }}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- UPLOADED PHOTO (if available) -->
+        {% if uploaded_img %}
+        <div class="text-center mb-4">
+          <img src="{{ uploaded_img }}" alt="Your photo"
+               style="max-height:200px;border-radius:14px;object-fit:cover;border:3px solid var(--accent);box-shadow:0 8px 24px rgba(201,169,110,.2);">
+          <div class="small text-muted mt-2">Your uploaded photo (not stored)</div>
+        </div>
+        {% endif %}
+
+        <!-- RECOMMENDED STYLES -->
+        <h5 class="fw-bold mb-3" style="font-family:'Playfair Display',serif;">
+          <i class="bi bi-stars me-2" style="color:var(--accent);"></i>
+          Recommended Styles for Your {{ result.face_label }} Face
+        </h5>
+        <div class="style-grid">
+          {% for style in result.styles %}
+          <div class="style-card">
+            <div class="style-img-wrap">
+              <img src="{{ style.img }}" alt="{{ style.name }}"
+                   onerror="this.src='https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=400&h=260&fit=crop&crop=face'">
+              <div class="style-overlay">
+                <div class="fw-bold text-white" style="font-size:.88rem;">{{ style.name }}</div>
+              </div>
+            </div>
+            <div class="style-body">
+              <p class="text-muted small mb-2">{{ style.desc }}</p>
+              <div class="mb-2">
+                {% for tag in style.tags %}
+                <span class="tag-chip">#{{ tag }}</span>
+                {% endfor %}
+              </div>
+              <div class="barber-tip-box">
+                <i class="bi bi-scissors me-1" style="color:var(--accent);"></i>
+                <strong>Tip:</strong> {{ style.barber_tip }}
+              </div>
+              <a href="{% url 'salon_list' %}" class="btn btn-sm w-100 rounded-pill mt-3 fw-semibold"
+                 style="background:var(--accent);color:var(--primary);">
+                <i class="bi bi-shop me-1"></i>Find a Salon
+              </a>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+
+        <!-- TRY AGAIN -->
+        <div class="text-center mt-4">
+          <a href="{% url 'ai_hairstyles' %}" class="btn rounded-pill px-4 py-2"
+             style="border:2px solid var(--accent);color:var(--accent);font-weight:600;">
+            <i class="bi bi-arrow-counterclockwise me-2"></i>Try Another Photo
+          </a>
+          <a href="{% url 'hairstyles' %}" class="btn rounded-pill px-4 py-2 ms-2"
+             style="background:var(--primary);color:#fff;font-weight:600;">
+            <i class="bi bi-grid me-2"></i>Browse All Styles
+          </a>
+        </div>
+
+      </div>
+      {% endif %}
+
+    </div>
+
+    <!-- ══ SIDEBAR ══ -->
+    <div class="col-lg-4">
+
+      <!-- HOW IT WORKS -->
+      <div class="card p-3 mb-4" style="border-radius:18px;">
+        <h6 class="fw-bold mb-3" style="font-family:'Playfair Display',serif;">
+          <i class="bi bi-cpu me-2" style="color:var(--accent);"></i>How It Works
+        </h6>
+        {% for step in "123"|make_list %}
+        <div class="step-card py-2">
+          <div class="d-flex align-items-start gap-3">
+            <div class="step-num flex-shrink-0" style="width:36px;height:36px;font-size:1rem;">{{ step }}</div>
+            <div>
+              {% if step == "1" %}
+              <div class="fw-semibold small">Upload Your Photo</div>
+              <div class="text-muted" style="font-size:.8rem;">A clear front-facing selfie works best</div>
+              {% elif step == "2" %}
+              <div class="fw-semibold small">Claude AI Analyses</div>
+              <div class="text-muted" style="font-size:.8rem;">Vision model scans facial geometry and proportions</div>
+              {% else %}
+              <div class="fw-semibold small">Get Recommendations</div>
+              <div class="text-muted" style="font-size:.8rem;">Personalised styles with barber tips are displayed</div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <!-- FACE SHAPES -->
+      <div class="card p-3 mb-4" style="border-radius:18px;">
+        <h6 class="fw-bold mb-3">Detected Face Shapes</h6>
+        {% for key, label, icon in all_shapes %}
+        <div class="d-flex align-items-center gap-2 py-2" style="border-bottom:1px solid #f0f0f0;">
+          <span style="font-size:1.4rem;">{{ icon }}</span>
+          <div>
+            <div class="fw-semibold small">{{ label }}</div>
+          </div>
+          <a href="{% url 'hairstyles' %}?face_shape={{ key }}" class="btn btn-sm ms-auto rounded-pill"
+             style="font-size:.72rem;border:1px solid #dee2e6;color:#666;">View styles</a>
+        </div>
+        {% endfor %}
+      </div>
+
+      <!-- TIPS -->
+      <div class="card p-3" style="border-radius:18px;">
+        <h6 class="fw-bold mb-3">
+          <i class="bi bi-lightbulb me-2" style="color:var(--accent);"></i>Photo Tips
+        </h6>
+        {% for tip in "12345"|make_list %}
+        <div class="tip-item">
+          {% if tip == "1" %}
+          <span>☀️</span><div class="small">Use natural lighting — avoid harsh shadows on your face</div>
+          {% elif tip == "2" %}
+          <span>📷</span><div class="small">Face the camera directly — avoid angled shots</div>
+          {% elif tip == "3" %}
+          <span>🪮</span><div class="small">Pull hair back so your face outline is visible</div>
+          {% elif tip == "4" %}
+          <span>🚫</span><div class="small">Avoid heavy filters or beauty smoothing effects</div>
+          {% else %}
+          <span>🔲</span><div class="small">Plain or neutral background improves accuracy</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const photoInput  = document.getElementById('photoInput');
+const previewImg  = document.getElementById('previewImg');
+const previewWrap = document.getElementById('previewWrap');
+const dropPrompt  = document.getElementById('dropPrompt');
+const fileLabel   = document.getElementById('fileNameLabel');
+const submitBtn   = document.getElementById('submitBtn');
+const dropZone    = document.getElementById('dropZone');
+const aiForm      = document.getElementById('aiForm');
+const overlay     = document.getElementById('loadingOverlay');
+
+// Show preview when file selected
+photoInput.addEventListener('change', function() {
+  if (this.files && this.files[0]) {
+    const file = this.files[0];
+    const reader = new FileReader();
+    reader.onload = e => {
+      previewImg.src    = e.target.result;
+      previewWrap.style.display = 'block';
+      dropPrompt.style.display  = 'none';
+      fileLabel.textContent     = file.name;
+      submitBtn.disabled        = false;
+    };
+    reader.readAsDataURL(file);
+  }
+});
+
+// Drag-and-drop
+dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file && file.type.startsWith('image/')) {
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    photoInput.files = dt.files;
+    photoInput.dispatchEvent(new Event('change'));
+  }
+});
+
+// Show loading overlay on submit
+aiForm.addEventListener('submit', function(e) {
+  if (!photoInput.files.length) { e.preventDefault(); return; }
+  overlay.classList.add('active');
+  submitBtn.disabled = true;
+  document.getElementById('btnText').style.display    = 'none';
+  document.getElementById('btnLoading').style.display = 'inline-flex';
+});
+
+// Auto-scroll to result if present
+{% if result %}
+document.addEventListener('DOMContentLoaded', () => {
+  const result = document.querySelector('.result-section');
+  if (result) setTimeout(() => result.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+});
+{% endif %}
+</script>
+{% endblock %}
